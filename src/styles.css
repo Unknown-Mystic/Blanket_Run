@@ -1,0 +1,49 @@
+:root { --ink: #1c2541; --frost: #edf1f5; --paper: #fff; --red: #b23a48; --gold: #e0a526; --pine: #2f6f5e; --slate: #566478; --line: #d3dae4; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--frost); color: var(--ink); font: 17px/1.5 'Source Sans 3', system-ui, sans-serif; }
+h1, h2 { font-family: 'Bricolage Grotesque', system-ui, sans-serif; margin: 0; letter-spacing: -0.01em; }
+h2 { font-size: 1.15rem; }
+p { margin: 0; }
+button { font: inherit; cursor: pointer; border: 1px solid var(--line); background: var(--paper); color: var(--ink); padding: 6px 12px; border-radius: 4px; }
+button.primary { background: var(--ink); border-color: var(--ink); color: #fff; font-weight: 600; }
+button:focus-visible, summary:focus-visible, input:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+
+/* The one loud element: a woven blanket-edge band. Everything else stays quiet. */
+.band { height: 16px; background: repeating-linear-gradient(90deg, var(--red) 0 36px, #fff 36px 40px, var(--gold) 40px 76px, #fff 76px 80px, var(--pine) 80px 116px, #fff 116px 120px); }
+header { background: var(--ink); color: #fff; }
+.top { max-width: 760px; margin: auto; padding: 20px 16px 22px; display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+h1 { font-size: 2rem; font-weight: 700; }
+.who { color: #b9c4d6; font-size: 0.95rem; }
+.impact { display: flex; gap: 8px 20px; flex-wrap: wrap; color: #d8e0ec; align-items: baseline; }
+.impact strong { font: 700 2.2rem/1 'Bricolage Grotesque', system-ui, sans-serif; color: var(--gold); margin-right: 6px; }
+
+.tabs { max-width: 760px; margin: 0 auto; padding: 0 16px; display: flex; gap: 4px; border-bottom: 1px solid var(--line); overflow-x: auto; }
+.tabs button { border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; padding: 14px 12px 11px; color: var(--slate); font-weight: 600; white-space: nowrap; }
+.tabs button[aria-current='true'] { color: var(--ink); border-bottom-color: var(--red); }
+.badge { margin-left: 6px; background: var(--slate); color: #fff; border-radius: 10px; padding: 0 7px; font-size: 0.8rem; }
+.badge.alert { background: var(--red); }
+
+main { max-width: 760px; margin: 0 auto; padding: 8px 16px 120px; }
+.point, .need, .pickup { padding: 18px 0 18px 14px; border-bottom: 1px solid var(--line); }
+.point { border-left: 4px solid var(--pine); margin-top: 14px; background: var(--paper); padding: 14px 16px; border-radius: 0 4px 4px 0; border-bottom: 0; }
+.stock { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--slate); margin: 2px 0 8px; }
+.stock b { color: var(--ink); }
+.row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.need { display: grid; grid-template-columns: 44px 1fr auto; gap: 14px; align-items: center; padding-left: 0; }
+.dist { color: var(--slate); }
+.urgency { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; font: 700 1.1rem 'Bricolage Grotesque', sans-serif; color: #fff; background: var(--slate); }
+.u5 { background: var(--red); } .u4 { background: #c9683a; } .u3 { background: var(--gold); color: var(--ink); }
+.pickup { padding-left: 0; display: grid; gap: 6px; justify-items: start; }
+.muted { color: var(--slate); }
+.empty { padding: 40px 0; color: var(--slate); max-width: 44ch; }
+.banner { background: #fff4d6; border-left: 6px solid var(--gold); padding: 12px 14px; width: 100%; margin-bottom: 6px; }
+
+.toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); width: min(560px, calc(100% - 24px)); background: var(--ink); color: #fff; padding: 14px 16px; border-radius: 4px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.toast.warn { border-top: 5px solid var(--gold); }
+.toast.ok { border-top: 5px solid var(--pine); }
+.toast span { flex: 1 1 100%; }
+.toast .primary { background: var(--gold); border-color: var(--gold); color: var(--ink); }
+.demo { position: fixed; right: 12px; top: 12px; max-width: 300px; background: var(--paper); border: 1px solid var(--line); border-radius: 4px; padding: 8px 12px; font-size: 0.9rem; z-index: 5; }
+.demo summary { cursor: pointer; font-weight: 600; }
+.demo label, .demo button { display: block; margin-top: 8px; }
+@media (max-width: 640px) { .demo { top: auto; bottom: 80px; right: 12px; } .need { grid-template-columns: 40px 1fr; } .dist { grid-column: 2; } }

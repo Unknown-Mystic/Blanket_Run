@@ -68,5 +68,3 @@ export async function getMyPickups({ volunteerId }) {
 
   return { pickups };
 }
-
-export const handler = lambda(getMyPickups);

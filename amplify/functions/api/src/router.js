@@ -6,7 +6,7 @@ import { markDelivered } from './markDelivered.js';
 import { updateShelterRequest } from './updateShelterRequest.js';
 import { createShelterRequest, listMyRequests } from './shelterRequests.js';
 import { listPoints, listRanked, getImpact, getPublicImpact } from './listings.js';
-import { confirmDelivery, listIncoming } from './confirmDelivery.js';
+import { listNotifications, markNotificationsSeen } from './notifications.js';
 import { HttpError, CORS, json, parseInput, respond } from './lib/http.js';
 
 const ANY = ['volunteer', 'shelter'];
@@ -20,8 +20,8 @@ const routes = {
   'POST /claim': { roles: ['volunteer'], run: (input, user) => claimBundle({ ...input, volunteerId: user.sub, volunteerName: user.email?.split('@')[0] }) },
   'GET /pickups': { roles: ['volunteer'], run: (_input, user) => getMyPickups({ volunteerId: user.sub }) },
   'POST /deliver': { roles: ['volunteer'], run: (input, user) => markDelivered({ ...input, volunteerId: user.sub }) },
-  'GET /incoming': { roles: ['shelter'], needsShelter: true, run: (_input, user) => listIncoming({ shelterId: user.shelterId }) },
-  'POST /confirm': { roles: ['shelter'], needsShelter: true, run: (input, user) => confirmDelivery({ bundleId: input.bundleId, shelterId: user.shelterId }) },
+  'GET /notifications': { roles: ['shelter'], needsShelter: true, run: (_input, user) => listNotifications({ shelterId: user.shelterId }) },
+  'POST /notifications/seen': { roles: ['shelter'], needsShelter: true, run: (_input, user) => markNotificationsSeen({ shelterId: user.shelterId }) },
   'GET /my-requests': { roles: ['shelter'], needsShelter: true, run: (_input, user) => listMyRequests({ shelterId: user.shelterId }) },
   'POST /requests': { roles: ['shelter'], needsShelter: true, run: (input, user) => createShelterRequest({ ...input, shelterId: user.shelterId }) },
   'POST /requests/update': {

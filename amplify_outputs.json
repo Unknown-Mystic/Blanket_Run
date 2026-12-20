@@ -1,0 +1,40 @@
+{
+  "auth": {
+    "user_pool_id": "ap-southeast-2_cNidYHy4J",
+    "aws_region": "ap-southeast-2",
+    "user_pool_client_id": "7ips7mkvii68fdl1fd7cadbmqk",
+    "identity_pool_id": "ap-southeast-2:99f65904-95f1-4851-ac11-3b8a7a20040e",
+    "mfa_methods": [],
+    "standard_required_attributes": [
+      "email"
+    ],
+    "username_attributes": [
+      "email"
+    ],
+    "user_verification_types": [
+      "email"
+    ],
+    "groups": [],
+    "mfa_configuration": "NONE",
+    "password_policy": {
+      "min_length": 8,
+      "require_lowercase": true,
+      "require_numbers": true,
+      "require_symbols": true,
+      "require_uppercase": true
+    },
+    "unauthenticated_identities_enabled": true
+  },
+  "version": "1.5",
+  "custom": {
+    "apiUrl": "https://meifefe2r54k2xiecr3uge6e6y0wgwpl.lambda-url.ap-southeast-2.on.aws/",
+    "region": "ap-southeast-2",
+    "tables": {
+      "collectionPoints": "amplify-blanketrun-gowri-sandbox-7cec121ca4-BlanketRunTables4C54F6B6-11ZTK3ZRDBH2P-CollectionPoints9838A2A8-PNG579C94XN9",
+      "bundles": "amplify-blanketrun-gowri-sandbox-7cec121ca4-BlanketRunTables4C54F6B6-11ZTK3ZRDBH2P-Bundles3FB864E8-5OYVAQZP0HKT",
+      "shelterRequests": "amplify-blanketrun-gowri-sandbox-7cec121ca4-BlanketRunTables4C54F6B6-11ZTK3ZRDBH2P-ShelterRequests7A22E7E5-TYI5P3Q2LFNE",
+      "claims": "amplify-blanketrun-gowri-sandbox-7cec121ca4-BlanketRunTables4C54F6B6-11ZTK3ZRDBH2P-ClaimsE8D96B24-7V9ERCYV5REQ",
+      "shelters": "amplify-blanketrun-gowri-sandbox-7cec121ca4-BlanketRunTables4C54F6B6-11ZTK3ZRDBH2P-SheltersF5C19267-RG2XW1OXOTCY"
+    }
+  }
+}

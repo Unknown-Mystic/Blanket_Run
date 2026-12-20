@@ -1,4 +1,4 @@
-/** Small helpers so every Lambda handler returns the same JSON shape. */
+/** Helpers for JSON shape */
 
 export class HttpError extends Error {
   constructor(status, code, message, details = {}) {
@@ -11,7 +11,7 @@ export class HttpError extends Error {
 
 export const CORS = {
   'access-control-allow-origin': '*',
-  'access-control-allow-headers': 'content-type',
+  'access-control-allow-headers': 'content-type,authorization',
   'access-control-allow-methods': 'GET,POST,OPTIONS',
 };
 
@@ -21,20 +21,19 @@ export const json = (statusCode, body) => ({
   body: JSON.stringify(body),
 });
 
-/** Merge path params, query string and JSON body (also accepts a bare object for direct invokes). */
+/** Merge query string and JSON body. The router overrides identity fields afterwards. */
 export function parseInput(event = {}) {
   let body = event.body;
   if (typeof body === 'string') {
     try { body = JSON.parse(body); } catch { throw new HttpError(400, 'BAD_JSON', 'Request body is not valid JSON'); }
   }
-  const looksLikeHttpEvent = 'body' in event || 'queryStringParameters' in event || 'pathParameters' in event || 'requestContext' in event;
-  return { ...(looksLikeHttpEvent ? {} : event), ...event.queryStringParameters, ...event.pathParameters, ...body };
+  return { ...event.queryStringParameters, ...event.pathParameters, ...body };
 }
 
-/** Wrap a (input) => result function into a Lambda handler. */
-export const lambda = (fn) => async (event) => {
+/** Run some work and turn the result or any error into an HTTP response. */
+export const respond = async (work) => {
   try {
-    return json(200, await fn(parseInput(event)));
+    return json(200, await work());
   } catch (err) {
     if (err instanceof HttpError) return json(err.status, { error: err.code, message: err.message, ...err.details });
     console.error(err);

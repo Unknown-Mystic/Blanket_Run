@@ -1,7 +1,7 @@
 import { GetCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 import { unmarshall } from '@aws-sdk/util-dynamodb';
 import { ddb } from './lib/db.js';
-import { HttpError, lambda, pick } from './lib/http.js';
+import { HttpError, pick } from './lib/http.js';
 import { listAvailableBundles, listOpenRequests } from './lib/queries.js';
 import { nearestBundle, pickBestRequest } from './lib/matching.js';
 import { TABLES, BUNDLE_STATUS, CLAIM_STATUS } from './schema.js';
@@ -125,3 +125,4 @@ async function conflict(code, currentBundle, from) {
     suggestion,
   });
 }
+

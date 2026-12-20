@@ -1,4 +1,20 @@
 import { createRoot } from 'react-dom/client';
+import { Amplify } from 'aws-amplify';
+import { Authenticator } from '@aws-amplify/ui-react';
+import '@aws-amplify/ui-react/styles.css';
+import outputs from './outputs.js';
+import { MOCK } from './api.js';
 import App from './App.jsx';
+import Session from './Session.jsx';
 import './styles.css';
-createRoot(document.getElementById('root')).render(<App />);
+
+// Mock mode (no API URL, or VITE_USE_MOCK=1) skips login so the UI can be developed offline.
+if (!MOCK) Amplify.configure(outputs);
+
+createRoot(document.getElementById('root')).render(
+  MOCK ? (
+    <App user={{ email: 'mock mode', role: 'volunteer' }} />
+  ) : (
+    <Authenticator>{({ signOut }) => <Session signOut={signOut} />}</Authenticator>
+  ),
+);

@@ -1,33 +1,32 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, MOCK } from './api.js';
 
-// Open the app as /?v=alice and /?v=bob in two windows to play two volunteers.
-const NAMES = ['Alice', 'Bob', 'Priya', 'Mateo', 'Chen', 'Fatima'];
-const WHO = (() => {
-  const n = new URLSearchParams(location.search).get('v') ?? sessionStorage.getItem('who') ?? NAMES[Math.floor(Math.random() * NAMES.length)];
-  sessionStorage.setItem('who', n);
-  return n;
-})();
-const VID = `vol-${WHO.toLowerCase()}`;
 const HOME = { lat: 40.7128, lng: -74.006 }; // volunteer location; swap for navigator.geolocation
 const ITEM = { blanket: 'blankets', jacket: 'jackets', sleeping_bag: 'sleeping bags', socks: 'pairs of socks' };
 const describe = (contents) => Object.entries(contents).map(([k, v]) => `${v} ${ITEM[k]}`).join(', ');
 const FIELD = { itemType: 'needs', quantityNeeded: 'quantity', urgency: 'urgency', status: 'status' };
 const show = (f, v) => (f === 'itemType' ? ITEM[v] ?? v : v);
 
-export default function App() {
-  const [tab, setTab] = useState('points');
+export default function App({ user, signOut }) {
+  const isShelter = user.role === 'shelter';
+  const canDemoEdit = MOCK || user.shelterId === 'sh-01'; // Harbor Light owns req-demo
+  const [tab, setTab] = useState(isShelter ? 'needs' : 'points');
   const [points, setPoints] = useState([]);
   const [reqs, setReqs] = useState([]);
   const [pickups, setPickups] = useState([]);
   const [impact, setImpact] = useState({ blankets: 0, shelters: 0 });
   const [toast, setToast] = useState(null);
   const [live, setLive] = useState(true);
+  const signOutRef = useRef(signOut);
+  signOutRef.current = signOut;
 
   const refresh = useCallback(async () => {
-    const [p, r, m, i] = await Promise.all([api.points(), api.requests(HOME), api.myPickups({ volunteerId: VID }), api.impact()]);
-    setPoints(p.data); setReqs(r.data); setPickups(m.data.pickups); setImpact(i.data);
-  }, []);
+    const res = await Promise.all(isShelter ? [api.requests(HOME), api.impact()] : [api.points(), api.requests(HOME), api.myPickups(), api.impact()]);
+    if (res.some((r) => r.status === 401)) return signOutRef.current?.(); // session expired
+    if (res.some((r) => r.status !== 200)) return;
+    if (isShelter) { setReqs(res[0].data); setImpact(res[1].data); return; }
+    setPoints(res[0].data); setReqs(res[1].data); setPickups(res[2].data.pickups); setImpact(res[3].data);
+  }, [isShelter]);
 
   useEffect(() => { refresh(); }, [refresh]);
   useEffect(() => (live ? api.subscribe(refresh) : undefined), [live, refresh]);
@@ -38,24 +37,26 @@ export default function App() {
   }, [toast]);
 
   const claim = async (bundleId) => {
-    const { status, data } = await api.claim({ bundleId, volunteerId: VID });
+    const { status, data } = await api.claim({ bundleId });
     if (status === 200) setToast({ kind: 'ok', text: `Claimed. Deliver to ${data.targetShelter?.shelterName ?? 'any shelter that needs it'}.` });
     else setToast({ kind: 'warn', text: data.message ?? 'Could not claim that bundle.', suggestion: data.suggestion });
     refresh();
   };
-  const deliver = async (bundleId) => { await api.deliver({ bundleId, volunteerId: VID }); setToast({ kind: 'ok', text: 'Marked as delivered. Thank you.' }); refresh(); };
+  const deliver = async (bundleId) => { await api.deliver({ bundleId }); setToast({ kind: 'ok', text: 'Marked as delivered. Thank you.' }); refresh(); };
 
-  // Demo control: the shelter changes its need while a volunteer is en route.
+  // Demo control: Harbor Light changes its need while a volunteer is en route.
   const demoRequest = reqs.find((x) => x.request.id === 'req-demo')?.request;
   const shelterChanges = async () => {
     if (!demoRequest) return;
     const toBags = demoRequest.itemType === 'blanket';
-    await api.updateRequest({ requestId: demoRequest.id, expectedVersion: demoRequest.version,
+    const { status, data } = await api.updateRequest({ requestId: demoRequest.id, expectedVersion: demoRequest.version,
       changes: toBags ? { itemType: 'sleeping_bag', quantityNeeded: 15 } : { itemType: 'blanket', quantityNeeded: 40 } });
+    if (status !== 200) setToast({ kind: 'warn', text: data.message ?? 'Could not update the request.' });
     refresh();
   };
 
   const alerts = pickups.filter((p) => p.needsChanged).length;
+  const tabs = isShelter ? [['needs', 'Shelter needs']] : [['points', 'Collection points'], ['needs', 'Shelter needs'], ['mine', 'My pickups']];
 
   return (
     <>
@@ -64,7 +65,8 @@ export default function App() {
         <div className="top">
           <div>
             <h1>Blanket Run</h1>
-            <p className="who">Volunteering as {WHO}</p>
+            <p className="who">{user.email} <span className="role">{user.role}</span></p>
+            {signOut && <button className="signout" onClick={signOut}>Sign out</button>}
           </div>
           <p className="impact" aria-label="Impact so far">
             <strong>{impact.blankets}</strong> blankets delivered
@@ -74,7 +76,7 @@ export default function App() {
       </header>
 
       <nav className="tabs" aria-label="Screens">
-        {[['points', 'Collection points'], ['needs', 'Shelter needs'], ['mine', 'My pickups']].map(([id, text]) => (
+        {tabs.map(([id, text]) => (
           <button key={id} aria-current={tab === id} onClick={() => setTab(id)}>
             {text}{id === 'mine' && pickups.length > 0 && <span className={`badge ${alerts ? 'alert' : ''}`}>{pickups.length}</span>}
           </button>
@@ -82,6 +84,8 @@ export default function App() {
       </nav>
 
       <main>
+        {isShelter && <p className="empty">Creating and editing your own requests is coming soon.</p>}
+
         {tab === 'points' && points.map((p) => (
           <section className="point" key={p.id}>
             <h2>{p.name}</h2>
@@ -139,7 +143,7 @@ export default function App() {
       <details className="demo">
         <summary>Demo controls</summary>
         <label><input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} /> Live updates (turn off to simulate a laggy screen, then claim the same bundle in both windows)</label>
-        <button onClick={shelterChanges}>Harbor Light changes what it needs</button>
+        {canDemoEdit && <button onClick={shelterChanges}>Harbor Light changes what it needs</button>}
         {MOCK && <button onClick={() => { api.reset(); refresh(); }}>Reset demo data</button>}
       </details>
     </>

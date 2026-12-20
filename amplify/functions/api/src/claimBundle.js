@@ -125,5 +125,3 @@ async function conflict(code, currentBundle, from) {
     suggestion,
   });
 }
-
-export const handler = lambda(claimBundle);

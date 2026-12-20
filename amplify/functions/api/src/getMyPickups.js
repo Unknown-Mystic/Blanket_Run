@@ -1,6 +1,6 @@
 import { BatchGetCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
 import { ddb } from './lib/db.js';
-import { HttpError, lambda } from './lib/http.js';
+import { HttpError } from './lib/http.js';
 import { listOpenRequests } from './lib/queries.js';
 import { pickBestRequest } from './lib/matching.js';
 import { TABLES, CLAIM_STATUS } from './schema.js';
@@ -68,3 +68,4 @@ export async function getMyPickups({ volunteerId }) {
 
   return { pickups };
 }
+

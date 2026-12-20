@@ -2,7 +2,7 @@
 // Uses createHandler() with a FAKE verifier. The deployed Lambda (handler.js) always uses the real Cognito one,
 // and there is no environment variable that can swap it, so this cannot be switched on in AWS.
 import assert from 'node:assert/strict';
-import { GetCommand } from '@aws-sdk/lib-dynamodb';
+import { GetCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { ddb } from '../functions/api/src/lib/db.js';
 import { TABLES } from '../functions/api/src/schema.js';
 import { createHandler } from '../functions/api/src/router.js';
@@ -80,49 +80,63 @@ assert.equal(pk[0].needsChanged, true);
 assert.ok(pk[0].suggestedReroute);
 console.log('3. mid-route: only the owning shelter can edit; stale edit -> 409; Alice sees the banner data');
 
-// ---- 4. Deliver, shelter confirms, request shrinks, auto-fulfils ------------------------------
+// ---- 4. Delivery updates the counts immediately and the shelter is notified -------------------
 await seed({ quiet: true });
 const deliver = (who, extra = {}) => call(who, 'POST', '/deliver', { body: { bundleId: DEMO.bundleId, ...extra } });
-const confirm = (who) => call(who, 'POST', '/confirm', { body: { bundleId: DEMO.bundleId } });
+const fx = (body) => body.effects.map((e) => [e.itemType, e.from, e.to]).sort();
 assert.equal((await claim('alice')).status, 200);
 assert.equal((await deliver('bob')).status, 403, 'only the claimer can deliver');
 const d = await deliver('alice');
-assert.equal(d.status, 200); assert.equal(d.body.awaitingConfirmation, true);
-assert.equal((await call('alice', 'GET', '/impact')).body.items, 0, 'delivery alone credits nothing');
-assert.equal((await call('alice', 'GET', '/pickups')).body.pickups[0].awaitingConfirmation, true);
-const inc = (await call('harbor', 'GET', '/incoming')).body;
-assert.equal(inc.length, 1); assert.equal(inc[0].amountToApply, 10); assert.equal(inc[0].remainingAfter, 30);
-assert.equal((await call('haven', 'GET', '/incoming')).body.length, 0, 'other shelters see nothing');
-assert.equal((await confirm('haven')).body.error, 'NOT_YOUR_DELIVERY');
-assert.equal((await confirm('alice')).status, 403, 'volunteers cannot confirm');
-const ok = await confirm('harbor');
-assert.equal(ok.status, 200); assert.equal(ok.body.applied, 10);
-assert.equal(ok.body.request.quantityNeeded, 30); assert.equal(ok.body.request.status, 'open');
-assert.equal((await confirm('harbor')).status, 409, 'double confirm');
-const imp = (await call('harbor', 'GET', '/impact')).body;
-assert.equal(imp.items, 12); assert.equal(imp.shelters, 1); assert.equal(imp.mine.received, 10); assert.equal(imp.mine.awaiting, 0);
-const pub = await call(null, 'GET', '/public/impact');
-assert.deepEqual(pub.body, { items: 12, shelters: 1 }, 'public totals have no names or places');
-assert.equal((await call('alice', 'GET', '/pickups')).body.pickups.length, 0, 'confirmed pickups leave the list');
-console.log('4. confirm: delivery credits nothing; shelter confirms -> request 40 -> 30; public totals only count confirmed');
+assert.equal(d.status, 200); assert.equal(d.body.applied, 10);
+assert.deepEqual(fx(d.body), [['blanket', 40, 30]]);
+const mineReqs = (await call('harbor', 'GET', '/my-requests')).body.find((r) => r.id === DEMO.requestId);
+assert.equal(mineReqs.quantityNeeded, 30); assert.equal(mineReqs.quantityReceived, 10); assert.equal(mineReqs.status, 'open');
+assert.equal((await deliver('alice')).status, 200, 'repeat delivery is harmless');
+assert.equal((await call('harbor', 'GET', '/my-requests')).body.find((r) => r.id === DEMO.requestId).quantityNeeded, 30, 'nothing is applied twice');
+assert.equal((await call('alice', 'GET', '/pickups')).body.pickups.length, 0, 'delivered pickups leave the list');
 
-// auto-fulfil: the need (5) is smaller than the bundle (10 blankets) -> clamp to 0 and fulfil
+let notes = (await call('harbor', 'GET', '/notifications')).body;
+assert.equal(notes.length, 1); assert.equal(notes[0].seen, false);
+assert.deepEqual(notes[0].contents, { blanket: 10, jacket: 2 });
+assert.deepEqual(fx(notes[0]), [['blanket', 40, 30]]);
+assert.equal((await call('haven', 'GET', '/notifications')).body.length, 0, 'other shelters see nothing');
+assert.equal((await call('alice', 'GET', '/notifications')).status, 403, 'volunteers have no notification feed');
+let imp = (await call('harbor', 'GET', '/impact')).body;
+assert.equal(imp.items, 12); assert.equal(imp.shelters, 1); assert.equal(imp.mine.received, 10); assert.equal(imp.mine.unseen, 1);
+assert.equal((await call('haven', 'POST', '/notifications/seen')).body.marked, 0, 'cannot mark another shelter\'s notifications');
+assert.equal((await call('harbor', 'POST', '/notifications/seen')).body.marked, 1);
+notes = (await call('harbor', 'GET', '/notifications')).body;
+assert.equal(notes[0].seen, true);
+assert.equal((await call('harbor', 'GET', '/impact')).body.mine.unseen, 0);
+assert.deepEqual((await call(null, 'GET', '/public/impact')).body, { items: 12, shelters: 1 }, 'public totals have no names or places');
+console.log('4. delivery: counts update at once (40 -> 30), shelter notified, read state works, nothing double-applied');
+
+// SEVERAL ITEMS in one bundle: every matching request drops, not just the first
 await seed({ quiet: true });
-assert.equal((await call('harbor', 'POST', '/requests/update', { body: { requestId: DEMO.requestId, expectedVersion: 1, changes: { quantityNeeded: 5 } } })).status, 200);
-await claim('alice'); await deliver('alice');
-const full = await confirm('harbor');
-assert.equal(full.body.applied, 5); assert.equal(full.body.request.quantityNeeded, 0); assert.equal(full.body.request.status, 'fulfilled');
+await ddb.send(new UpdateCommand({ TableName: TABLES.bundles, Key: { id: DEMO.bundleId }, UpdateExpression: 'SET contents = :c',
+  ExpressionAttributeValues: { ':c': { blanket: 10, jacket: 2, socks: 20 } } })); // Harbor Light asks for blankets AND socks
+await claim('alice');
+const multi = await deliver('alice');
+assert.equal(multi.body.applied, 30);
+assert.deepEqual(fx(multi.body), [['blanket', 40, 30], ['socks', 60, 40]], 'both items reduced');
+const after = (await call('harbor', 'GET', '/my-requests')).body;
+assert.equal(after.find((r) => r.id === DEMO.requestId).quantityNeeded, 30, 'blankets dropped');
+assert.equal(after.find((r) => r.id === 'req-02').quantityNeeded, 40, 'socks dropped too');
+assert.equal((await call('harbor', 'GET', '/impact')).body.mine.received, 30);
+console.log('   multi-item bundle: blankets 40 -> 30 AND socks 60 -> 40 from one delivery');
+
+// two requests for the same item: the most urgent is filled first, the rest spills to the next
+await seed({ quiet: true });
+await call('harbor', 'POST', '/requests/update', { body: { requestId: DEMO.requestId, expectedVersion: 1, changes: { quantityNeeded: 4 } } });
+const extra = (await call('harbor', 'POST', '/requests', { body: { itemType: 'blanket', quantityNeeded: 8, urgency: 1 } })).body.request;
+await claim('alice');
+const spill = await deliver('alice');
+assert.equal(spill.body.applied, 10);
+assert.deepEqual(spill.body.effects.map((e) => [e.requestId, e.to]).sort(), [[DEMO.requestId, 0], [extra.id, 2]].sort());
+assert.ok(spill.body.effects.find((e) => e.requestId === DEMO.requestId).fulfilled);
 assert.ok(!(await call('alice', 'GET', '/requests', { query: { lat: '40.7', lng: '-74' } })).body.some((x) => x.request.id === DEMO.requestId), 'fulfilled requests leave the list');
-assert.equal((await call('harbor', 'POST', '/requests/update', { body: { requestId: DEMO.requestId, expectedVersion: 1, changes: { status: 'fulfilled' } } })).status, 400, 'fulfilment is automatic');
-console.log('   auto-fulfil: request reached 0 and became fulfilled by itself; manual fulfil is rejected');
-
-// the shelter changed what it wants AFTER delivery: confirm the receipt, subtract nothing
-await seed({ quiet: true });
-await claim('alice'); await deliver('alice');
-await call('harbor', 'POST', '/requests/update', { body: { requestId: DEMO.requestId, expectedVersion: 1, changes: { itemType: 'sleeping_bag' } } });
-const none = await confirm('harbor');
-assert.equal(none.status, 200); assert.equal(none.body.applied, 0); assert.ok(none.body.note);
-console.log('   item changed after delivery: receipt confirmed, nothing subtracted');
+assert.equal((await call('harbor', 'POST', '/requests/update', { body: { requestId: extra.id, expectedVersion: 2, changes: { status: 'fulfilled' } } })).status, 400, 'fulfilment is automatic');
+console.log('   spill-over: 10 blankets filled the urgent request (4, now fulfilled) and 6 went to the next one');
 
 // reroute: the matched shelter stops needing the bundle; the volunteer delivers to the suggested one
 await seed({ quiet: true });
@@ -132,10 +146,11 @@ assert.equal((await deliver('alice')).body.error, 'NEEDS_REROUTE');
 const reroute = (await call('alice', 'GET', '/pickups')).body.pickups[0].suggestedReroute;
 assert.equal(reroute.shelterId, 'sh-02');
 assert.equal((await deliver('alice', { requestId: DEMO.requestId })).status, 400, 'cannot deliver to a request that does not want it');
-assert.equal((await deliver('alice', { requestId: reroute.id })).status, 200);
-assert.equal((await call('haven', 'GET', '/incoming')).body.length, 1);
-assert.equal((await confirm('haven')).body.applied, 10);
-console.log('   reroute: delivery goes to the suggested shelter, which confirms and its request shrinks');
+const rr = await deliver('alice', { requestId: reroute.id });
+assert.equal(rr.status, 200); assert.equal(rr.body.applied, 10);
+assert.equal((await call('haven', 'GET', '/notifications')).body.length, 1, 'the rerouted shelter is the one notified');
+assert.equal((await call('harbor', 'GET', '/notifications')).body.length, 0);
+console.log('   reroute: delivery goes to the suggested shelter, its request shrinks and it is notified');
 
 // ---- 5. Shelters create, list, edit and cancel their own requests -------------------------------
 await seed({ quiet: true });

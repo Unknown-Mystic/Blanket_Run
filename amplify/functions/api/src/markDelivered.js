@@ -1,6 +1,6 @@
 import { GetCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 import { ddb } from './lib/db.js';
-import { HttpError, lambda } from './lib/http.js';
+import { HttpError } from './lib/http.js';
 import { TABLES, BUNDLE_STATUS, CLAIM_STATUS } from './schema.js';
 
 /**
@@ -55,4 +55,3 @@ export async function markDelivered({ bundleId, volunteerId }) {
   return { delivered: true };
 }
 
-export const handler = lambda(markDelivered);

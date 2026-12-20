@@ -6,8 +6,8 @@ export const ITEM_TYPES = ['blanket', 'jacket', 'sleeping_bag', 'socks'];
 
 export const BUNDLE_STATUS = { AVAILABLE: 'available', CLAIMED: 'claimed', DELIVERED: 'delivered' };
 export const REQUEST_STATUS = { OPEN: 'open', FULFILLED: 'fulfilled', CANCELLED: 'cancelled' };
-// active -> delivered (volunteer says done, nothing credited yet) -> confirmed (the receiving shelter agrees)
-export const CLAIM_STATUS = { ACTIVE: 'active', DELIVERED: 'delivered', CONFIRMED: 'confirmed' };
+// active -> delivered. Delivery is final: counts update and the shelter is notified at that moment.
+export const CLAIM_STATUS = { ACTIVE: 'active', DELIVERED: 'delivered' };
 
 export const TABLES = {
   collectionPoints: process.env.COLLECTION_POINTS_TABLE ?? 'CollectionPoints',

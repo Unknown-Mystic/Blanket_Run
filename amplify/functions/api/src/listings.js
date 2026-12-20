@@ -14,17 +14,17 @@ export async function listRanked({ lat, lng }) {
 }
 
 const sum = (list, key) => list.reduce((n, c) => n + (c[key] ?? 0), 0);
-const totals = (confirmed) => ({
-  items: sum(confirmed, 'itemsTotal'),
-  blankets: sum(confirmed, 'blankets'),
-  shelters: new Set(confirmed.map((c) => c.deliveredToShelterId).filter(Boolean)).size,
+const totals = (delivered) => ({
+  items: sum(delivered, 'itemsTotal'),
+  blankets: sum(delivered, 'blankets'),
+  shelters: new Set(delivered.map((c) => c.deliveredToShelterId).filter(Boolean)).size,
 });
 
-/** Impact counts CONFIRMED deliveries only. Shelter callers also get their own numbers under `mine`. */
+/** Impact counts delivered bundles. Shelter callers also get their own numbers under `mine`. */
 export async function getImpact(user) {
   const claims = await scanAll({ TableName: TABLES.claims });
-  const confirmed = claims.filter((c) => c.status === CLAIM_STATUS.CONFIRMED);
-  const result = totals(confirmed);
+  const delivered = claims.filter((c) => c.status === CLAIM_STATUS.DELIVERED);
+  const result = totals(delivered);
   if (user?.role !== 'shelter' || !user.shelterId) return result;
 
   const open = await scanAll({
@@ -33,13 +33,10 @@ export async function getImpact(user) {
     ExpressionAttributeNames: { '#st': 'status' },
     ExpressionAttributeValues: { ':s': user.shelterId, ':o': 'open' },
   });
+  const mine = delivered.filter((c) => c.deliveredToShelterId === user.shelterId);
   return {
     ...result,
-    mine: {
-      received: sum(confirmed.filter((c) => c.deliveredToShelterId === user.shelterId), 'confirmedQuantity'),
-      awaiting: claims.filter((c) => c.status === CLAIM_STATUS.DELIVERED && c.deliveredToShelterId === user.shelterId).length,
-      stillNeeded: sum(open, 'quantityNeeded'),
-    },
+    mine: { received: sum(mine, 'deliveredQuantity'), unseen: mine.filter((c) => !c.shelterSeen).length, stillNeeded: sum(open, 'quantityNeeded') },
   };
 }
 
@@ -48,13 +45,13 @@ let cache = { at: 0, data: null };
 export async function getPublicImpact() {
   const ttl = Number(process.env.PUBLIC_IMPACT_TTL_MS ?? 60000);
   if (cache.data && Date.now() - cache.at < ttl) return cache.data;
-  const confirmed = await scanAll({
+  const delivered = await scanAll({
     TableName: TABLES.claims,
-    FilterExpression: '#s = :c',
+    FilterExpression: '#s = :d',
     ExpressionAttributeNames: { '#s': 'status' },
-    ExpressionAttributeValues: { ':c': CLAIM_STATUS.CONFIRMED },
+    ExpressionAttributeValues: { ':d': CLAIM_STATUS.DELIVERED },
   });
-  const { items, shelters } = totals(confirmed);
+  const { items, shelters } = totals(delivered);
   cache = { at: Date.now(), data: { items, shelters } };
   return cache.data;
 }

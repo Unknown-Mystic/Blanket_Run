@@ -1,25 +1,18 @@
-// One Lambda behind one Function URL. Routes match the frontend's src/api.js.
-import { handler as claim } from './src/claimBundle.js';
-import { handler as pickups } from './src/getMyPickups.js';
-import { handler as updateRequest } from './src/updateShelterRequest.js';
-import { handler as deliver } from './src/markDelivered.js';
-import { points, requests, impact } from './src/listings.js';
-import { json, CORS } from './src/lib/http.js';
+// Lambda entry point. Verifies the Cognito ID token, then hands off to the router.
+import { CognitoJwtVerifier } from 'aws-jwt-verify';
+import { createHandler } from './src/router.js';
 
-const routes = {
-  'GET /collection-points': points,
-  'GET /requests': requests,
-  'POST /claim': claim,
-  'GET /pickups': pickups,
-  'POST /requests/update': updateRequest,
-  'POST /deliver': deliver,
-  'GET /impact': impact,
-};
+// Set from amplify/backend.ts. If either is missing, the Lambda fails at startup (on purpose).
+const verifier = CognitoJwtVerifier.create({
+  userPoolId: process.env.USER_POOL_ID,
+  clientId: process.env.USER_POOL_CLIENT_ID,
+  tokenUse: 'id',
+});
 
-export const handler = async (event) => {
-  const method = event.requestContext?.http?.method ?? 'GET';
-  const path = (event.rawPath ?? '/').replace(/\/{2,}/g, '/').replace(/(.)\/$/, '$1');
-  if (method === 'OPTIONS') return { statusCode: 204, headers: CORS };
-  const route = routes[`${method} ${path}`];
-  return route ? route(event) : json(404, { error: 'NOT_FOUND', message: `No route ${method} ${path}` });
-};
+const ROLES = ['volunteer', 'shelter'];
+
+export const handler = createHandler(async (token) => {
+  const claims = await verifier.verify(token); // throws if signature, expiry, issuer or audience is wrong
+  const role = ROLES.includes(claims['custom:role']) ? claims['custom:role'] : 'volunteer'; // missing -> volunteer
+  return { sub: claims.sub, email: claims.email, role, shelterId: claims['custom:shelterId'] };
+});

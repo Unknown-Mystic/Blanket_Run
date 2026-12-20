@@ -47,3 +47,22 @@ main { max-width: 760px; margin: 0 auto; padding: 8px 16px 120px; }
 .demo summary { cursor: pointer; font-weight: 600; }
 .demo label, .demo button { display: block; margin-top: 8px; }
 @media (max-width: 640px) { .demo { top: auto; bottom: 80px; right: 12px; } .need { grid-template-columns: 40px 1fr; } .dist { grid-column: 2; } }
+.who .role { margin-left: 8px; padding: 1px 9px; border-radius: 10px; background: #2b3a63; color: #fff; font-size: 0.8rem; }
+.signout { margin-top: 8px; background: none; border-color: #51618a; color: #d8e0ec; }
+/* Shelter "My requests" page. Append to the end of src/styles.css. */
+.newbar { padding: 18px 0 6px; }
+.reqform { display: grid; gap: 12px; background: var(--paper); border-left: 4px solid var(--gold); padding: 14px 16px; max-width: 420px; }
+.reqform label { display: grid; gap: 4px; font-weight: 600; }
+.reqform select, .reqform input { font: inherit; padding: 8px; border: 1px solid var(--line); border-radius: 4px; background: #fff; color: var(--ink); }
+.myreq { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 16px 0; border-bottom: 1px solid var(--line); }
+.myreq.cancelled, .myreq.fulfilled { opacity: 0.6; }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.status { margin-left: 6px; padding: 1px 9px; border-radius: 10px; background: var(--slate); color: #fff; font-size: 0.8rem; }
+.status.open { background: var(--pine); }
+/* Delivery confirmation + login banner. Append to the end of src/styles.css. */
+.incoming { background: var(--paper); border-left: 4px solid var(--gold); padding: 14px 16px; margin-top: 18px; }
+.incoming .row:first-of-type { border-top: 0; }
+.loginhero { background: var(--ink); color: #fff; text-align: center; padding-bottom: 20px; margin-bottom: 14px; }
+.loginhero .band { margin-bottom: 16px; }
+.loginhero p { margin: 6px 16px 0; color: #d8e0ec; }
+.loginhero .impact { justify-content: center; margin-top: 14px; }

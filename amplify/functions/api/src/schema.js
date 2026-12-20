@@ -6,13 +6,15 @@ export const ITEM_TYPES = ['blanket', 'jacket', 'sleeping_bag', 'socks'];
 
 export const BUNDLE_STATUS = { AVAILABLE: 'available', CLAIMED: 'claimed', DELIVERED: 'delivered' };
 export const REQUEST_STATUS = { OPEN: 'open', FULFILLED: 'fulfilled', CANCELLED: 'cancelled' };
-export const CLAIM_STATUS = { ACTIVE: 'active', DELIVERED: 'delivered' };
+// active -> delivered (volunteer says done, nothing credited yet) -> confirmed (the receiving shelter agrees)
+export const CLAIM_STATUS = { ACTIVE: 'active', DELIVERED: 'delivered', CONFIRMED: 'confirmed' };
 
 export const TABLES = {
   collectionPoints: process.env.COLLECTION_POINTS_TABLE ?? 'CollectionPoints',
   bundles: process.env.BUNDLES_TABLE ?? 'Bundles',
   shelterRequests: process.env.SHELTER_REQUESTS_TABLE ?? 'ShelterRequests',
   claims: process.env.CLAIMS_TABLE ?? 'Claims',
+  shelters: process.env.SHELTERS_TABLE ?? 'Shelters',
 };
 
 /**
@@ -102,6 +104,13 @@ export const TABLE_DEFINITIONS = [
         Projection: { ProjectionType: 'ALL' },
       },
     ],
+    BillingMode: 'PAY_PER_REQUEST',
+  },
+  {
+    // One row per shelter account: the trusted source for name/address/location when it posts a request.
+    TableName: TABLES.shelters,
+    KeySchema: [{ AttributeName: 'id', KeyType: 'HASH' }],
+    AttributeDefinitions: [{ AttributeName: 'id', AttributeType: 'S' }],
     BillingMode: 'PAY_PER_REQUEST',
   },
 ];

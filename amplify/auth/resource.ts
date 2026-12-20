@@ -1,11 +1,10 @@
 import { defineAuth } from '@aws-amplify/backend';
 
-/**
- * Define and configure your auth resource
- * @see https://docs.amplify.aws/gen2/build-a-backend/auth
- */
 export const auth = defineAuth({
-  loginWith: {
-    email: true,
+  loginWith: { email: true },
+  // Custom attributes can never be removed once deployed, so both are added now.
+  userAttributes: {
+    'custom:role': { dataType: 'String', mutable: true },      // "volunteer" | "shelter" (missing = volunteer)
+    'custom:shelterId': { dataType: 'String', mutable: true }, // e.g. "sh-01", set only on shelter accounts
   },
 });

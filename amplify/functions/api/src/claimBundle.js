@@ -1,7 +1,7 @@
 import { GetCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 import { unmarshall } from '@aws-sdk/util-dynamodb';
 import { ddb } from './lib/db.js';
-import { HttpError, lambda, pick } from './lib/http.js';
+import { HttpError, pick } from './lib/http.js';
 import { listAvailableBundles, listOpenRequests } from './lib/queries.js';
 import { nearestBundle, pickBestRequest } from './lib/matching.js';
 import { TABLES, BUNDLE_STATUS, CLAIM_STATUS } from './schema.js';
@@ -19,7 +19,7 @@ import { TABLES, BUNDLE_STATUS, CLAIM_STATUS } from './schema.js';
  *   (2) writes the Claim record ONLY IF none exists for that bundle (second safety net).
  * Both succeed or neither does, so there is never a "claimed bundle with no claim".
  */
-export async function claimBundle({ bundleId, volunteerId, expectedVersion, volunteerLocation }) {
+export async function claimBundle({ bundleId, volunteerId, volunteerName, expectedVersion, volunteerLocation }) {
   if (!bundleId || !volunteerId) {
     throw new HttpError(400, 'BAD_REQUEST', 'bundleId and volunteerId are required');
   }
@@ -45,6 +45,7 @@ export async function claimBundle({ bundleId, volunteerId, expectedVersion, volu
   const claim = {
     bundleId,
     volunteerId,
+    volunteerName, // shown to the shelter when it confirms receipt
     claimedAt: now,
     collectionPointId: bundle.collectionPointId,
     status: CLAIM_STATUS.ACTIVE,
@@ -126,4 +127,3 @@ async function conflict(code, currentBundle, from) {
   });
 }
 
-export const handler = lambda(claimBundle);

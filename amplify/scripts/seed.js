@@ -1,7 +1,7 @@
 import { PutCommand, ScanCommand, DeleteCommand } from '@aws-sdk/lib-dynamodb';
 import { fileURLToPath } from 'node:url';
-import { ddb } from '../src/lib/db.js';
-import { TABLES, BUNDLE_STATUS, REQUEST_STATUS } from '../src/schema.js';
+import { ddb } from '../functions/api/src/lib/db.js';
+import { TABLES, BUNDLE_STATUS, REQUEST_STATUS } from '../functions/api/src/schema.js';
 
 // Change this to your city; everything below is placed relative to it.
 const CENTER = { lat: 40.7128, lng: -74.006 };
@@ -123,12 +123,14 @@ export async function seed({ quiet = false } = {}) {
   const data = buildData();
   await clearTable(TABLES.claims, 'bundleId');
   await clearTable(TABLES.bundles, 'id'); // also removes stray bundles from earlier runs
+  await clearTable(TABLES.shelterRequests, 'id'); // also removes requests shelters created during rehearsals
 
   const put = (TableName, Item) => ddb.send(new PutCommand({ TableName, Item }));
   await Promise.all([
     ...data.collectionPoints.map((i) => put(TABLES.collectionPoints, i)),
     ...data.bundles.map((i) => put(TABLES.bundles, i)),
     ...data.requests.map((i) => put(TABLES.shelterRequests, i)),
+    ...SHELTERS.map((x) => put(TABLES.shelters, { id: x.id, name: x.name, address: x.address, location: x.location })),
   ]);
 
   if (!quiet) {

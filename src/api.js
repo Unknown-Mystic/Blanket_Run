@@ -27,8 +27,8 @@ const real = {
   createRequest: (b) => http('POST', '/requests', b),
   updateRequest: (b) => http('POST', '/requests/update', b),
   deliver: ({ bundleId, requestId }) => http('POST', '/deliver', { bundleId, requestId }),
-  incoming: () => http('GET', '/incoming'),
-  confirm: ({ bundleId }) => http('POST', '/confirm', { bundleId }),
+  notifications: () => http('GET', '/notifications'),
+  markSeen: () => http('POST', '/notifications/seen', {}),
   impact: () => http('GET', '/impact'),
   // Login page stats: no token on purpose. The server returns totals only.
   publicImpact: () => fetch(BASE + '/public/impact').then(async (r) => ({ status: r.status, data: await r.json() })),

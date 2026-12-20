@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api.js';
-import Incoming from './Incoming.jsx';
+import Notifications from './Notifications.jsx';
 
 const ITEMS = { blanket: 'Blankets', jacket: 'Jackets', sleeping_bag: 'Sleeping bags', socks: 'Pairs of socks' };
 const URGENCY = { 1: 'Low', 2: 'Some need', 3: 'Needed soon', 4: 'Urgent', 5: 'Critical' };
@@ -70,7 +70,7 @@ export default function MyRequests({ tick, onChange, notify }) {
 
   return (
     <>
-      <Incoming tick={tick} onChange={onChange} notify={notify} />
+      <Notifications tick={tick} onChange={onChange} />
       <div className="newbar">
         {adding
           ? <RequestForm initial={NEW_REQUEST} submitLabel="Post request" onCancel={() => setAdding(false)}

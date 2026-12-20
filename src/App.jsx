@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, MOCK } from './api.js';
+import { api } from './api.js';
 import MyRequests from './MyRequests.jsx';
 
 const HOME = { lat: 40.7128, lng: -74.006 }; // volunteer location; swap for navigator.geolocation
@@ -10,14 +10,12 @@ const show = (f, v) => (f === 'itemType' ? ITEM[v] ?? v : v);
 
 export default function App({ user, signOut }) {
   const isShelter = user.role === 'shelter';
-  const canDemoEdit = MOCK || user.shelterId === 'sh-01'; // Harbor Light owns req-demo
   const [tab, setTab] = useState(isShelter ? 'requests' : 'points');
   const [points, setPoints] = useState([]);
   const [reqs, setReqs] = useState([]);
   const [pickups, setPickups] = useState([]);
   const [impact, setImpact] = useState({ items: 0, shelters: 0 });
   const [toast, setToast] = useState(null);
-  const [live, setLive] = useState(true);
   const [tick, setTick] = useState(0); // bumps on each refresh so the shelter page reloads too
   const signOutRef = useRef(signOut);
   signOutRef.current = signOut;
@@ -31,7 +29,7 @@ export default function App({ user, signOut }) {
   }, [isShelter]);
 
   useEffect(() => { refresh(); }, [refresh]);
-  useEffect(() => (live ? api.subscribe(refresh) : undefined), [live, refresh]);
+  useEffect(() => api.subscribe(refresh), [refresh]);
   useEffect(() => {
     if (toast?.kind !== 'ok') return undefined;
     const t = setTimeout(() => setToast(null), 4000);
@@ -48,19 +46,8 @@ export default function App({ user, signOut }) {
     // If the shelter's need changed, deliver to the suggested reroute instead of the original match.
     const { status, data } = await api.deliver({ bundleId: pk.claim.bundleId, requestId: pk.needsChanged ? pk.suggestedReroute?.id : undefined });
     setToast(status === 200
-      ? { kind: 'ok', text: `Marked as delivered. ${data.shelterName ?? 'The shelter'} will confirm receipt, then it counts toward the impact total.` }
+      ? { kind: 'ok', text: `Delivered. ${data.shelterName ?? 'The shelter'} has been notified and its counts are updated.` }
       : { kind: 'warn', text: data.message ?? 'Could not mark this as delivered.' });
-    refresh();
-  };
-
-  // Demo control: Harbor Light changes its need while a volunteer is en route.
-  const demoRequest = reqs.find((x) => x.request.id === 'req-demo')?.request;
-  const shelterChanges = async () => {
-    if (!demoRequest) return;
-    const toBags = demoRequest.itemType === 'blanket';
-    const { status, data } = await api.updateRequest({ requestId: demoRequest.id, expectedVersion: demoRequest.version,
-      changes: toBags ? { itemType: 'sleeping_bag', quantityNeeded: 15 } : { itemType: 'blanket', quantityNeeded: 40 } });
-    if (status !== 200) setToast({ kind: 'warn', text: data.message ?? 'Could not update the request.' });
     refresh();
   };
 
@@ -94,7 +81,7 @@ export default function App({ user, signOut }) {
       <nav className="tabs" aria-label="Screens">
         {tabs.map(([id, text]) => (
           <button key={id} aria-current={tab === id} onClick={() => setTab(id)}>
-            {text}{id === 'requests' && impact.mine?.awaiting > 0 && <span className="badge alert">{impact.mine.awaiting}</span>}
+            {text}{id === 'requests' && impact.mine?.unseen > 0 && <span className="badge alert">{impact.mine.unseen}</span>}
             {id === 'mine' && pickups.length > 0 && <span className={`badge ${alerts ? 'alert' : ''}`}>{pickups.length}</span>}
           </button>
         ))}
@@ -129,13 +116,7 @@ export default function App({ user, signOut }) {
 
         {tab === 'mine' && (pickups.length === 0
           ? <p className="empty">You have no pickups yet. Claim a bundle from Collection points and it will show up here.</p>
-          : pickups.map((pk) => pk.awaitingConfirmation ? (
-            <section className="pickup" key={pk.claim.bundleId}>
-              <h2>{pk.bundle?.collectionPointName}</h2>
-              <p>{describe(pk.bundle?.contents ?? {})}</p>
-              <p className="muted">Delivered. Waiting for {pk.shelterName ?? 'the shelter'} to confirm. The impact total updates once they do.</p>
-            </section>
-          ) : (
+          : pickups.map((pk) => (
             <section className="pickup" key={pk.claim.bundleId}>
               {pk.needsChanged && (
                 <div className="banner" role="alert">
@@ -163,12 +144,6 @@ export default function App({ user, signOut }) {
         </div>
       )}
 
-      <details className="demo">
-        <summary>Demo controls</summary>
-        <label><input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} /> Live updates (turn off to simulate a laggy screen, then claim the same bundle in both windows)</label>
-        {canDemoEdit && <button onClick={shelterChanges}>Harbor Light changes what it needs</button>}
-        {MOCK && <button onClick={() => { api.reset(); refresh(); }}>Reset demo data</button>}
-      </details>
     </>
   );
 }

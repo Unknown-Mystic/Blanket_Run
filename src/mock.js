@@ -93,9 +93,7 @@ export const myPickups = async ({ volunteerId }) => {
     const re = needsChanged ? best(bundle, s.requests) : null;
     return { claim, bundle, targetRequest: cur, needsChanged, changes, suggestedReroute: re && { ...re.request, distanceKm: re.distanceKm } };
   });
-  const waiting = s.claims.filter((c) => c.volunteerId === volunteerId && c.status === 'delivered').map((claim) => ({
-    claim, bundle: s.bundles.find((b) => b.id === claim.bundleId), awaitingConfirmation: true, needsChanged: false, changes: [], shelterName: claim.deliveredToShelterName }));
-  return ok({ pickups: [...pickups, ...waiting] });
+  return ok({ pickups });
 };
 
 export const updateRequest = async ({ requestId, expectedVersion, changes }) => {
@@ -108,62 +106,71 @@ export const updateRequest = async ({ requestId, expectedVersion, changes }) => 
   return ok({ request: r });
 };
 
+// Spread every item in the bundle over the shelter's open requests (most urgent first, leftovers spill over).
+const plan = (s, shelterId, b) => {
+  const open = s.requests.filter((r) => r.shelterId === shelterId && r.status === 'open').sort((x, y) => y.urgency - x.urgency);
+  const out = [];
+  for (const [itemType, qty] of Object.entries(b.contents)) {
+    let left = qty;
+    for (const r of open.filter((x) => x.itemType === itemType)) {
+      if (left <= 0) break;
+      const applied = Math.min(left, r.quantityNeeded);
+      if (applied > 0) { out.push({ r, itemType, applied, from: r.quantityNeeded, to: r.quantityNeeded - applied }); left -= applied; }
+    }
+  }
+  return out;
+};
+
 export const deliver = async ({ bundleId, volunteerId, requestId }) => {
   const s = load();
   const c = s.claims.find((x) => x.bundleId === bundleId && x.volunteerId === volunteerId);
   if (!c) return { status: 404, data: { error: 'CLAIM_NOT_FOUND', message: 'No claim for that bundle.' } };
-  if (c.status !== 'active') return ok({ awaitingConfirmation: c.status === 'delivered' });
+  if (c.status !== 'active') return ok({ delivered: true, effects: c.deliveredEffects ?? [] });
   const b = s.bundles.find((x) => x.id === bundleId);
   const dest = s.requests.find((r) => r.id === (requestId ?? c.targetRequestId));
   if (!dest || dest.status !== 'open' || !(b.contents[dest.itemType] > 0)) {
     return { status: 409, data: { error: 'NEEDS_REROUTE', message: 'That shelter no longer needs this bundle. Deliver to the suggested shelter instead.' } };
   }
-  Object.assign(c, { status: 'delivered', deliveredToRequestId: dest.id, deliveredToShelterId: dest.shelterId, deliveredToShelterName: dest.shelterName,
-    itemsTotal: Object.values(b.contents).reduce((n, q) => n + q, 0), blankets: b.contents.blanket ?? 0 });
+  const now = new Date().toISOString();
+  const fx = plan(s, dest.shelterId, b);
+  fx.forEach(({ r, applied, to }) => {
+    r.quantityNeeded = to; r.quantityReceived = (r.quantityReceived ?? 0) + applied; r.version += 1; r.updatedAt = now;
+    if (to === 0) r.status = 'fulfilled';
+  });
+  const effects = fx.map((e) => ({ requestId: e.r.id, itemType: e.itemType, applied: e.applied, from: e.from, to: e.to, fulfilled: e.to === 0 }));
+  const applied = effects.reduce((n, e) => n + e.applied, 0);
+  Object.assign(c, { status: 'delivered', deliveredAt: now, deliveredToRequestId: dest.id, deliveredToShelterId: dest.shelterId, deliveredToShelterName: dest.shelterName,
+    deliveredContents: b.contents, itemsTotal: Object.values(b.contents).reduce((n, q) => n + q, 0), blankets: b.contents.blanket ?? 0,
+    deliveredQuantity: applied, deliveredEffects: effects, shelterSeen: false });
   b.status = 'delivered';
   save(s);
-  return ok({ awaitingConfirmation: true, shelterName: dest.shelterName });
+  return ok({ delivered: true, shelterName: dest.shelterName, applied, effects });
 };
-
-const amount = (r, b) => (r && r.status === 'open' ? Math.min(b.contents[r.itemType] ?? 0, r.quantityNeeded) : 0);
 
 // Mock mode has no login: the shelter is always Harbor Light (sh-01).
-export const incoming = async () => {
+export const notifications = async () => {
   const s = load();
-  return ok(s.claims.filter((c) => c.status === 'delivered' && c.deliveredToShelterId === 'sh-01').map((c) => {
-    const b = s.bundles.find((x) => x.id === c.bundleId);
-    const r = s.requests.find((x) => x.id === c.deliveredToRequestId);
-    const a = amount(r, b);
-    return { bundleId: c.bundleId, volunteerName: c.volunteerName, contents: b.contents, amountToApply: a, remainingAfter: r ? r.quantityNeeded - a : null,
-      request: r && { id: r.id, itemType: r.itemType, quantityNeeded: r.quantityNeeded, status: r.status } };
-  }));
+  return ok(s.claims.filter((c) => c.status === 'delivered' && c.deliveredToShelterId === 'sh-01')
+    .sort((x, y) => String(y.deliveredAt).localeCompare(String(x.deliveredAt))).slice(0, 20)
+    .map((c) => ({ bundleId: c.bundleId, volunteerName: c.volunteerName, deliveredAt: c.deliveredAt, contents: c.deliveredContents, effects: c.deliveredEffects, seen: Boolean(c.shelterSeen) })));
 };
 
-export const confirm = async ({ bundleId }) => {
+export const markSeen = async () => {
   const s = load();
-  const c = s.claims.find((x) => x.bundleId === bundleId);
-  if (!c || c.deliveredToShelterId !== 'sh-01') return { status: 403, data: { error: 'NOT_YOUR_DELIVERY', message: 'This delivery was not made to your shelter.' } };
-  if (c.status !== 'delivered') return { status: 409, data: { error: 'ALREADY_CONFIRMED', message: 'You already confirmed this delivery.' } };
-  const b = s.bundles.find((x) => x.id === bundleId);
-  const r = s.requests.find((x) => x.id === c.deliveredToRequestId);
-  const a = amount(r, b);
-  if (a) {
-    r.quantityNeeded -= a; r.quantityReceived = (r.quantityReceived ?? 0) + a; r.version += 1; r.updatedAt = new Date().toISOString();
-    if (r.quantityNeeded === 0) r.status = 'fulfilled';
-  }
-  Object.assign(c, { status: 'confirmed', confirmedQuantity: a });
+  const unseen = s.claims.filter((c) => c.status === 'delivered' && c.deliveredToShelterId === 'sh-01' && !c.shelterSeen);
+  unseen.forEach((c) => { c.shelterSeen = true; });
   save(s);
-  return ok({ confirmed: true, applied: a, request: r, note: a ? undefined : 'Receipt confirmed. Nothing was subtracted because that request is closed or no longer asks for these items.' });
+  return ok({ marked: unseen.length });
 };
 
 export const impact = async () => {
   const s = load();
   const sum = (list, k) => list.reduce((n, c) => n + (c[k] ?? 0), 0);
-  const done = s.claims.filter((c) => c.status === 'confirmed');
-  const mine = s.claims.filter((c) => c.deliveredToShelterId === 'sh-01');
+  const done = s.claims.filter((c) => c.status === 'delivered');
+  const mine = done.filter((c) => c.deliveredToShelterId === 'sh-01');
   return ok({
     items: sum(done, 'itemsTotal'), blankets: sum(done, 'blankets'), shelters: new Set(done.map((c) => c.deliveredToShelterId)).size,
-    mine: { received: sum(mine.filter((c) => c.status === 'confirmed'), 'confirmedQuantity'), awaiting: mine.filter((c) => c.status === 'delivered').length,
+    mine: { received: sum(mine, 'deliveredQuantity'), unseen: mine.filter((c) => !c.shelterSeen).length,
       stillNeeded: sum(s.requests.filter((r) => r.shelterId === 'sh-01' && r.status === 'open'), 'quantityNeeded') },
   });
 };
